@@ -57,7 +57,8 @@ map.on('load', () => {
   map.addSource('walk', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'route-case', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 9 } });
   map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 5 } });
-  map.addLayer({ id: 'walk', type: 'line', source: 'walk', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#14222a', 'line-width': 3, 'line-dasharray': [0.5, 2] } });
+  map.addLayer({ id: 'walk-case', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 9 } });
+  map.addLayer({ id: 'walk', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#d8004c', 'line-width': 5 } });
   ready = true; draw();
 });
 const LC = { 1: '#0052A4', 2: '#00A23F', 3: '#EF7C1C', 4: '#00A5DE', 5: '#996CAC', 6: '#CD7C2F', 7: '#747F00', 9: '#BDB092', A: '#0090D2' };
@@ -117,7 +118,7 @@ function list() {
       const who = (x.who || []).map(w => `<i class="who" style="background:${T.people[w] || '#888'}" title="${esc(w)}"></i>`).join('');
       return `<div class="stop"><button class="num" data-fly="${i}" aria-label="在地图上看${esc(x.n)}">${k}</button><div>
         <h3><b>${x.t}</b>${who}${esc(x.n)}</h3>${x.x ? `<p>${esc(x.x)}</p>` : ''}
-        <div class="acts"><a href="${nav(x)}" target="_blank" rel="noopener">Naver 地图</a><a href="${nmap(x.p, x.kr)}">Naver 步行导航</a></div></div></div>`;
+        <div class="acts"><button class="go" data-go="${i}">带我去</button><a href="${nav(x)}" target="_blank" rel="noopener">Naver 地图</a></div></div></div>`;
     }
     if (x.ride) {
       const r = RIDES[x.ride]; if (!r) return '';
@@ -138,6 +139,10 @@ $('tabs').addEventListener('click', e => { const b = e.target.closest('button');
 $('list').addEventListener('click', e => {
   const f = e.target.closest('[data-fly]'); if (f) { openStop(days()[day].items[+f.dataset.fly]); if (innerWidth < 900) $('sheet').className = 'min'; }
   const r = e.target.closest('[data-ride]'); if (r) startFlow(day, +r.dataset.ride);
+  const g = e.target.closest('[data-go]'); if (g) {
+    const it = days()[day].items, i = +g.dataset.go, x = it[i], pv = it.slice(0, i).reverse().find(y => y.n && y.p.join() !== x.p.join());
+    startWalk({ to: x, from: (pv || T.home).p, fromName: pv ? pv.n : '住处' });
+  }
 });
 $('grip').addEventListener('click', () => { const s = $('sheet'); s.className = s.className === 'min' ? '' : s.className === '' ? 'max' : 'min'; });
 $('setBtn').addEventListener('click', () => { $('d0').value = S.d; $('nd').value = S.n; $('settings').showModal(); });
@@ -231,8 +236,8 @@ function lineList(s, idx) {
 function renderRide() {
   const r = R(); if (!r) { $('ride').hidden = true; return; }
   const { r: rd, x, prev, next } = ctx(), s = rd.segs[r.seg], dest = next || { ...T.home, home: 1 };
-  const box = $('ride'); box.hidden = false; box.className = r.ph === 'walk' ? 'walk' : ''; document.body.classList.toggle('walking', r.ph === 'walk');
-  const bar = `<div class="rbar"><b>${rd.segs.map(g => `<span class="chip" style="--c:${g.c}">${g.name}</span>`).join('')}</b><button id="rClose">${r.ph === 'walk' ? '结束' : '退出乘车'}</button></div>`;
+  const box = $('ride'); box.hidden = false; box.className = ''; document.body.classList.remove('walking');
+  const bar = `<div class="rbar"><b>${rd.segs.map(g => `<span class="chip" style="--c:${g.c}">${g.name}</span>`).join('')}</b><button id="rClose">退出乘车</button></div>`;
   const nst = s.st.length - 1, goal = s.st.at(-1);
   let h = '';
   if (r.ph === 'enter') {
@@ -263,9 +268,6 @@ function renderRide() {
       : x.ride === 'out' ? `<div class="big">到机场了</div><ol class="steps"><li>跟着“출발 Departures”标识上 3 楼</li><li>先办大件退税的海关确认，再托运</li></ol>`
       : `<div class="big">出站回住处</div><ol class="steps"><li>从离住处最近的出口出站</li><li>按住处的地址步行</li></ol>`) +
       `<div class="btns"><button class="main" id="out">已出站，开始步行导航</button></div>`;
-  } else if (r.ph === 'walk') {
-    h = `<div id="wk"><p class="mut">步行去</p><div class="big" style="font-size:28px">${esc(dest.home ? '住处' : dest.n)}</div><p id="wkd" class="mut">正在获取你的位置…</p></div>
-      <div class="btns"><div class="row"><a class="btn" href="${nmap(dest.p, dest.kr || dest.n)}">Naver 步行导航</a><button class="main" id="done">已到达</button></div></div>`;
   }
   box.innerHTML = bar + h;
   $('rClose').onclick = () => endRide();
@@ -273,24 +275,88 @@ function renderRide() {
   $('go2') && ($('go2').onclick = () => { r.seg++; r.idx = 0; r.t0 = Date.now(); r.ph = 'ride'; save(); runRide(); });
   $('fwd') && ($('fwd').onclick = () => setIdx(r.idx + 1));
   $('back') && ($('back').onclick = () => setIdx(r.idx - 1));
-  $('out') && ($('out').onclick = () => { r.ph = 'walk'; save(); renderRide(); walkMode(); });
-  $('done') && ($('done').onclick = () => endRide());
+  $('out') && ($('out').onclick = () => {
+    const e = rd.exit, from = e ? e.p : goal.p;
+    endRide(); startWalk({ to: dest, from, fromName: e ? `${e.n} 号出口` : goal.z, exit: e || null });
+  });
 }
-function walkMode() {
-  const { r: rd, next } = ctx(), dest = next || { ...T.home, home: 1 }, e = rd.exit;
+/* ---------- 步行导航 ---------- */
+const W = () => S.walk;
+let route = null, rFrom = null, rTime = 0, rPreview = false, wWatch = null;
+const turn = { left: '左转', right: '右转', 'slight left': '稍向左', 'slight right': '稍向右', 'sharp left': '向左急转', 'sharp right': '向右急转', straight: '直行', uturn: '掉头' };
+function stepText(s) {
+  const m = s.maneuver, mod = turn[m.modifier] || '', nm = s.name ? `进入 ${s.name}` : '';
+  switch (m.type) {
+    case 'depart': return `出发，沿路直走`;
+    case 'arrive': return `到达${m.modifier === 'left' ? '，目的地在左边' : m.modifier === 'right' ? '，目的地在右边' : ''}`;
+    case 'end of road': return `走到路口${mod} ${nm}`;
+    case 'continue': case 'new name': return `继续${mod === '直行' || !mod ? '直走' : mod} ${nm}`;
+    case 'fork': return `岔路口${mod.replace('稍', '')} ${nm}`;
+    case 'roundabout': case 'rotary': return `进环岛后按出口走 ${nm}`;
+    default: return `${mod || '直走'} ${nm}`;
+  }
+}
+const near = (pts, p) => { let bi = 0, bd = 1e12; pts.forEach((q, i) => { const d = dist(p, [q[1], q[0]]); if (d < bd) { bd = d; bi = i; } }); return [bi, bd]; };
+function startWalk(w) {
+  S.walk = w; save(); route = null; rFrom = null; renderWalk();
+  try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+}
+function endWalk() {
+  if (wWatch != null) navigator.geolocation.clearWatch(wWatch); wWatch = null;
+  S.walk = null; save(); route = null; document.body.classList.remove('walking');
+  $('ride').hidden = true; $('ride').className = ''; map.getSource('walk')?.setData({ type: 'FeatureCollection', features: [] }); draw();
+}
+async function getRoute(a, b, preview) {
+  rFrom = a; rTime = Date.now(); rPreview = preview;
+  try {
+    const u = `https://routing.openstreetmap.de/routed-foot/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson&steps=true`;
+    const d = await (await fetch(u)).json();
+    if (d.code !== 'Ok') throw 0;
+    const rt = d.routes[0], pts = rt.geometry.coordinates;
+    route = { pts, dist: rt.distance, steps: rt.legs[0].steps.map(s => ({ s, at: near(pts, [s.maneuver.location[1], s.maneuver.location[0]])[0] })) };
+  } catch { route = { pts: [ll(a), ll(b)], dist: dist(a, b), steps: [], straight: 1 }; }
+  map.getSource('walk')?.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: route.pts } });
+  const bb = new maplibregl.LngLatBounds(route.pts[0], route.pts[0]); route.pts.forEach(p => bb.extend(p));
+  map.fitBounds(bb, { padding: { top: 110, left: 50, right: 70, bottom: innerWidth >= 900 ? 60 : innerHeight * .5 }, maxZoom: 17.5, duration: 600 });
+  paintWalk(null);
+}
+function paintWalk(here) {
+  const w = W(), el = $('wkd'), sl = $('wks'); if (!w || !el || !route) return;
+  let ui = 0;
+  if (here && !rPreview) ui = near(route.pts, here)[0];
+  let left = 0; for (let i = ui; i < route.pts.length - 1; i++) left += dist([route.pts[i][1], route.pts[i][0]], [route.pts[i + 1][1], route.pts[i + 1][0]]);
+  const nx = route.steps.find(x => x.at > ui && x.s.maneuver.type !== 'depart');
+  el.innerHTML = (rPreview ? `<span class="warn" style="display:block">你现在不在附近。下面是从${esc(w.fromName)}走过去的路线预览，到了首尔会按你的位置重新规划。</span>` : '')
+    + (route.straight ? '路线服务暂时连不上，先按直线方向走：' : '')
+    + `全程还剩约 <b>${Math.round(left / 10) * 10} 米</b>，步行约 <b>${Math.max(1, Math.round(left / 75))} 分钟</b>`
+    + (nx && !rPreview && here ? `<br>下一步：<b>${esc(stepText(nx.s))}</b>（${Math.round(dist(here, [route.pts[nx.at][1], route.pts[nx.at][0]]) / 5) * 5} 米后）` : '');
+  sl.innerHTML = route.steps.filter(x => x.s.maneuver.type !== 'depart' || route.steps.length < 3).map(x =>
+    `<li class="${!rPreview && x.at <= ui ? 'past' : ''}">${esc(stepText(x.s))}${x.s.distance > 0 ? `<small>${Math.round(x.s.distance)} 米</small>` : ''}</li>`).join('');
+}
+function renderWalk() {
+  const w = W(); if (!w) return;
+  const to = w.to, name = to.home ? '住处' : to.n, box = $('ride');
+  box.hidden = false; box.className = 'walk'; document.body.classList.add('walking');
+  box.innerHTML = `<div class="rbar"><b>步行去 ${esc(name)}</b><button id="wEnd">结束</button></div>
+    <p id="wkd" class="mut">正在获取你的位置…</p><ol id="wks" class="turns"></ol>
+    <div class="btns"><div class="row"><a class="btn small" href="${nmap(to.p, to.kr || to.n)}">用 Naver App 导航<br><small>需已安装</small></a><button class="main" id="wDone">已到达</button></div></div>`;
+  $('wEnd').onclick = endWalk; $('wDone').onclick = endWalk;
   clearMarks();
-  pin(dest.p, `<i>★</i><span>${esc(dest.home ? '住处' : dest.n)}</span>`, 'goal');
-  if (e) { const el = document.createElement('div'); el.className = 'exitpin'; el.textContent = e.n + ' 号出口'; markers.push(new maplibregl.Marker({ element: el }).setLngLat(ll(e.p)).addTo(map)); }
-  const from = e ? e.p : rd.segs.at(-1).st.at(-1).p;
-  map.getSource('walk')?.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: [ll(from), ll(dest.p)] } });
-  map.fitBounds(new maplibregl.LngLatBounds(ll(from), ll(from)).extend(ll(dest.p)), { padding: { top: 120, left: 60, right: 60, bottom: innerHeight * .5 }, maxZoom: 17, duration: 600 });
+  pin(to.p, `<i>★</i><span>${esc(name)}</span>`, 'goal');
+  if (w.exit) { const el = document.createElement('div'); el.className = 'exitpin'; el.textContent = w.exit.n + ' 号出口'; markers.push(new maplibregl.Marker({ element: el }).setLngLat(ll(w.exit.p)).addTo(map)); }
   try { geo.trigger(); } catch {}
-  stopTimers();
-  if (navigator.geolocation) watch = navigator.geolocation.watchPosition(pos => {
-    const here = [pos.coords.latitude, pos.coords.longitude], m = dist(here, dest.p), t = $('wkd'); if (!t) return;
-    if (m < 40) { t.innerHTML = '<b style="color:var(--hot)">已到达！</b>'; beep(1); return; }
-    t.innerHTML = `目的地在你的<b>${dir(here, dest.p)}</b>方向，直线约 <b>${Math.round(m / 10) * 10} 米</b>`;
-  }, () => { const t = $('wkd'); if (t) t.textContent = '拿不到定位：请在浏览器设置里允许定位，或直接用 Naver 步行导航。'; }, { enableHighAccuracy: true });
+  if (wWatch != null) navigator.geolocation.clearWatch(wWatch);
+  let got = false; const fallback = setTimeout(() => { if (!got && !route) getRoute(w.from, to.p, true); }, 6000);
+  if (!navigator.geolocation) { getRoute(w.from, to.p, true); return; }
+  wWatch = navigator.geolocation.watchPosition(pos => {
+    got = true; clearTimeout(fallback);
+    const here = [pos.coords.latitude, pos.coords.longitude], far = dist(here, to.p) > 5000;
+    if (!far && dist(here, to.p) < 30) { $('wkd').innerHTML = '<b style="color:var(--hot);font-size:22px">已到达！</b>'; beep(1); if (wWatch != null) navigator.geolocation.clearWatch(wWatch); wWatch = null; return; }
+    if (far) { if (!route) getRoute(w.from, to.p, true); return; }
+    const off = route && !rPreview ? near(route.pts, here)[1] : 1e9;
+    if (!route || rPreview || (off > 40 && Date.now() - rTime > 15000)) getRoute(here, to.p, false);
+    else paintWalk(here);
+  }, () => { got = true; clearTimeout(fallback); if (!route) getRoute(w.from, to.p, true); }, { enableHighAccuracy: true, maximumAge: 5000 });
 }
 
 /* ---------- 启动 ---------- */
@@ -299,7 +365,9 @@ Promise.all([fetch('data/rides.json').then(r => r.json()), fetch('data/legs.json
   const now = new Date(), t = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const i = Math.round((t - date(0)) / 864e5);
   show(S.ride ? S.ride.day : i >= 0 && i < days().length ? i : 0);
-  if (S.ride) { renderRide(); if (S.ride.ph === 'ride') runRide(); if (S.ride.ph === 'walk') map.once('idle', walkMode); }
+  if (S.ride?.ph === 'walk') { S.ride = null; save(); }
+  if (S.ride) { renderRide(); if (S.ride.ph === 'ride') runRide(); }
+  else if (S.walk) { if (ready) renderWalk(); else map.once('load', () => setTimeout(renderWalk, 0)); }
 }).catch(() => { $('list').innerHTML = '<p class="warn">行程数据没加载出来，请检查网络后刷新。</p>'; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }

@@ -50,7 +50,7 @@ h1,h2,h3{margin:0;line-height:1.2}
 
 /* 乘车模式 */
 #ride{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px calc(var(--safe) + 20px);display:flex;flex-direction:column}
-#ride.walk{inset:auto 0 0 0;max-height:46dvh;border-radius:18px 18px 0 0;box-shadow:0 -4px 24px #0003}
+#ride.walk{inset:auto 0 0 0;max-height:58dvh;border-radius:18px 18px 0 0;box-shadow:0 -4px 24px #0003}
 .rbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
 .rbar button{min-height:40px;font-size:14px}
 .band{background:var(--c);color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:14px}
@@ -100,3 +100,10 @@ dialog input,dialog select{font-size:16px;min-height:44px;border:1px solid var(-
 @media (min-width:900px){#sheet,#sheet.min,#sheet.max{left:16px;right:auto;top:76px;bottom:16px;width:420px;height:auto;border-radius:18px}#grip{display:none}#ride{left:auto;width:440px;box-shadow:-4px 0 24px #0003}#ride.walk{left:auto;right:16px;bottom:16px;width:420px;border-radius:18px}}
 body.walking #sheet{display:none}
 a.btn{display:flex;align-items:center;justify-content:center;min-height:54px;border:1px solid var(--line);border-radius:10px;text-decoration:none;font-size:17px;background:var(--bg)}
+.turns{list-style:none;margin:4px 0 8px;padding:0;overflow-y:auto}
+.turns li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--soft);font-size:16px}
+.turns li small{color:var(--mut);flex:none}
+.turns li.past{opacity:.4}
+a.btn.small{font-size:15px;line-height:1.2;flex-direction:column}
+a.btn.small small{font-size:12px;color:var(--mut)}
+.acts button.go{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:700}

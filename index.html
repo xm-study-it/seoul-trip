@@ -14,24 +14,48 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <div id="map" aria-label="首尔地图"></div>
 
 <header id="top">
   <div><h1>首尔旅行</h1><span id="when"></span></div>
-  <button id="setBtn" aria-label="设置出发日期">日期</button>
+  <nav class="tools"><button id="homeBtn">回住处</button><button id="koBtn">韩语</button><button id="setBtn" aria-label="设置出发日期">日期</button></nav>
 </header>
 
 <section id="sheet" aria-label="行程">
-  <button id="grip" aria-label="展开或收起行程"><i></i></button>
+  <div id="grip" role="button" tabindex="0" aria-label="上下拖动展开或收起行程"><i></i></div>
   <nav id="tabs" aria-label="选择哪一天"></nav>
   <div id="list"></div>
 </section>
 
 <section id="ride" hidden aria-live="polite"></section>
 <div id="alert" hidden role="alertdialog" aria-live="assertive"></div>
+<div id="card" hidden role="dialog" aria-label="给对方看的卡片"></div>
+
+<dialog id="home">
+  <div class="dlg">
+    <div class="rbar"><h2>回住处</h2><button id="homeX">关闭</button></div>
+    <p id="homeInfo" class="mut"></p>
+    <div class="btns"><button class="main" id="homeWalk">带我走回去</button><button class="dark" id="homeTaxi">打车：给司机看地址</button></div>
+    <details id="homeEdit"><summary>填写或修改住处</summary>
+      <label>住处名字<input id="hName" placeholder="比如 Da-woo House"></label>
+      <label>韩文地址（订房页面上有，复制过来）<input id="hAddr" placeholder="서울 마포구 ..."></label>
+      <button id="hHere">我现在就在住处：用当前位置定位</button>
+      <p id="hMsg" class="note"></p>
+      <button class="main" id="hSave">保存</button>
+    </details>
+  </div>
+</dialog>
+
+<dialog id="ko">
+  <div class="dlg">
+    <div class="rbar"><h2>韩语卡片</h2><button id="koX">关闭</button></div>
+    <p class="note">点一张，就会全屏显示韩语，直接给对方看。</p>
+    <div id="koList"></div>
+  </div>
+</dialog>
 
 <dialog id="settings">
   <form method="dialog">
@@ -44,7 +68,7 @@
 </dialog>
 
 <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
-<script src="data/trip.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="data/trip.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

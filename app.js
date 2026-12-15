@@ -131,6 +131,7 @@ function list() {
     return `<div class="leg">${x.bus ? '公交' : '步行'} ${x.m} 分钟 ${esc(x.x || '')}</div>`;
   }).join('');
   $('list').innerHTML = `<div class="dayhead"><h2>${esc(d.n)}</h2><span class="mut">${fmt(t)} · 坐车约 ${total(d)} 分钟</span></div>`
+    + `<div id="wx" class="wx">${wxLine(t)}</div>`
     + warns(d, t).map(w => `<div class="warn">${esc(w)}</div>`).join('') + html
     + '<p class="note">地铁时间查自 Google 地图（工作日白天）。营业时间出门前请用 Naver 地图再确认。</p>';
 }
@@ -144,11 +145,33 @@ $('list').addEventListener('click', e => {
     startWalk({ to: x, from: (pv || T.home).p, fromName: pv ? pv.n : '住处' });
   }
 });
-$('grip').addEventListener('click', () => { const s = $('sheet'); s.className = s.className === 'min' ? '' : s.className === '' ? 'max' : 'min'; });
+/* 行程面板：手指上下拖动，松手后停在收起、一半或全开 */
+{
+  const sh = $('sheet'), g = $('grip'); let y0 = 0, h0 = 0, drag = false, moved = 0;
+  const snaps = () => [118, innerHeight * .52, innerHeight * .86];
+  const setSnap = h => { const s = snaps(), i = s.reduce((b, v, k) => Math.abs(v - h) < Math.abs(s[b] - h) ? k : b, 0); sh.style.height = ''; sh.className = ['min', '', 'max'][i]; };
+  const start = y => { drag = true; moved = 0; y0 = y; h0 = sh.getBoundingClientRect().height; sh.style.transition = 'none'; };
+  const move = y => { if (!drag) return; moved = Math.max(moved, Math.abs(y - y0)); sh.style.height = Math.min(innerHeight * .9, Math.max(100, h0 + y0 - y)) + 'px'; };
+  const end = y => {
+    if (!drag) return; drag = false; sh.style.transition = '';
+    if (moved < 6) { sh.style.height = ''; sh.className = sh.className === 'min' ? '' : sh.className === '' ? 'max' : 'min'; return; }
+    const v = h0 + y0 - y; setSnap(v + (y0 - y > 0 ? 40 : -40));
+  };
+  g.addEventListener('pointerdown', e => { g.setPointerCapture(e.pointerId); start(e.clientY); });
+  g.addEventListener('pointermove', e => move(e.clientY));
+  g.addEventListener('pointerup', e => end(e.clientY));
+  g.addEventListener('pointercancel', e => end(e.clientY));
+  g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sh.className = sh.className === 'min' ? '' : sh.className === '' ? 'max' : 'min'; } });
+  // 列表滚到最上面时，继续往下拉就收起
+  let ly = null; const L = $('list');
+  L.addEventListener('touchstart', e => { ly = L.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  L.addEventListener('touchmove', e => { if (ly != null && e.touches[0].clientY - ly > 70 && sh.className !== 'min') { sh.className = sh.className === 'max' ? '' : 'min'; ly = null; } }, { passive: true });
+}
 $('setBtn').addEventListener('click', () => { $('d0').value = S.d; $('nd').value = S.n; $('settings').showModal(); });
 $('settings').addEventListener('close', () => { if ($('d0').value) S.d = $('d0').value; S.n = $('nd').value; save(); show(day); });
 
 /* ---------- 乘车模式 ---------- */
+const home = () => ({ ...T.home, ...(S.home || {}) });
 const R = () => S.ride;
 let tick, watch, wake, actx, alerted = {};
 const dist = (a, b) => Math.hypot((a[1] - b[1]) * 88200, (a[0] - b[0]) * 111000);
@@ -335,7 +358,7 @@ function paintWalk(here) {
 }
 function renderWalk() {
   const w = W(); if (!w) return;
-  const to = w.to, name = to.home ? '住处' : to.n, box = $('ride');
+  const to = w.to.home ? { ...w.to, p: home().p, kr: home().addr || w.to.kr } : w.to, name = to.home ? '住处' : to.n, box = $('ride');
   box.hidden = false; box.className = 'walk'; document.body.classList.add('walking');
   box.innerHTML = `<div class="rbar"><b>步行去 ${esc(name)}</b><button id="wEnd">结束</button></div>
     <p id="wkd" class="mut">正在获取你的位置…</p><ol id="wks" class="turns"></ol>
@@ -347,6 +370,7 @@ function renderWalk() {
   try { geo.trigger(); } catch {}
   if (wWatch != null) navigator.geolocation.clearWatch(wWatch);
   let got = false; const fallback = setTimeout(() => { if (!got && !route) getRoute(w.from, to.p, true); }, 6000);
+  if (dist(w.from, to.p) < 30) w.from = T.home.p.join() === to.p.join() ? [37.5575, 126.9245] : T.home.p;
   if (!navigator.geolocation) { getRoute(w.from, to.p, true); return; }
   wWatch = navigator.geolocation.watchPosition(pos => {
     got = true; clearTimeout(fallback);
@@ -359,9 +383,72 @@ function renderWalk() {
   }, () => { got = true; clearTimeout(fallback); if (!route) getRoute(w.from, to.p, true); }, { enableHighAccuracy: true, maximumAge: 5000 });
 }
 
+/* ---------- 回住处 ---------- */
+function homeInfo() {
+  const h = home();
+  $('homeInfo').innerHTML = S.home?.addr
+    ? `<b>${esc(h.name || '住处')}</b><br>${esc(h.addr)}`
+    : '还没填住处。订好房后，在下面填上名字和韩文地址；到了住处，再点一下“用当前位置定位”，以后“带我走回去”就会导到门口。现在先按弘大入口站算。';
+}
+$('homeBtn').onclick = () => { homeInfo(); const h = S.home || {}; $('hName').value = h.name || ''; $('hAddr').value = h.addr || ''; $('hMsg').textContent = h.p ? '已保存住处位置。' : ''; $('homeEdit').open = !S.home?.addr; $('home').showModal(); };
+$('homeX').onclick = () => $('home').close();
+$('homeWalk').onclick = () => { $('home').close(); const pv = days()[day].items.filter(y => y.n && !y.home).at(-1); startWalk({ to: { ...T.home, home: 1, n: '住处' }, from: (pv || { p: T.airport }).p, fromName: pv ? pv.n : '机场' }); };
+$('homeTaxi').onclick = () => {
+  const h = home();
+  showCard(h.addr ? `${h.name ? esc(h.name) + '<br>' : ''}${esc(h.addr)}` : '홍대입구역', '이 주소로 가 주세요.', h.addr ? '请送我到这个地址' : '请送我到弘大入口站（住处地址填好后这里会换成住处地址）');
+};
+$('hHere').onclick = () => {
+  $('hMsg').textContent = '正在定位…';
+  navigator.geolocation?.getCurrentPosition(pos => {
+    S.home = { ...(S.home || {}), p: [+pos.coords.latitude.toFixed(5), +pos.coords.longitude.toFixed(5)] }; save();
+    $('hMsg').textContent = `已用当前位置定位（精度约 ${Math.round(pos.coords.accuracy)} 米）。`;
+  }, () => { $('hMsg').textContent = '拿不到定位，请在浏览器设置里允许定位。'; }, { enableHighAccuracy: true, timeout: 15000 });
+};
+$('hSave').onclick = () => {
+  const n = $('hName').value.trim(), a = $('hAddr').value.trim();
+  S.home = { ...(S.home || {}), name: n, addr: a }; if (!n && !a && !S.home.p) S.home = null; save(); homeInfo(); $('homeEdit').open = false;
+};
+
+/* ---------- 韩语卡片 ---------- */
+function showCard(ko, sub, zh) {
+  const c = $('card');
+  c.innerHTML = `<div class="ko">${ko}</div>${sub ? `<div class="ko2">${esc(sub)}</div>` : ''}<p>${esc(zh || '')}</p><button id="cardX">关闭</button>`;
+  const back = ['home', 'ko'].find(id => $(id).open); if (back) $(back).close();
+  c.hidden = false; $('cardX').onclick = () => { c.hidden = true; if (back) $(back).showModal(); };
+}
+$('koList').innerHTML = Object.entries(window.PHRASES || {}).map(([g, list]) => `<h3>${esc(g)}</h3>` +
+  list.map(([zh, ko], i) => `<button class="phr" data-g="${esc(g)}" data-i="${i}"><span>${esc(zh)}</span><small>${esc(ko)}</small></button>`).join('')).join('');
+$('koList').onclick = e => { const b = e.target.closest('.phr'); if (!b) return; const [zh, ko] = PHRASES[b.dataset.g][+b.dataset.i]; showCard(esc(ko), '', zh); };
+$('koBtn').onclick = () => $('ko').showModal();
+$('koX').onclick = () => $('ko').close();
+
+/* ---------- 天气 ---------- */
+let WX = null;
+const WMO = c => c === 0 ? '晴' : c <= 2 ? '晴转多云' : c === 3 ? '阴' : c <= 48 ? '有雾' : c <= 57 ? '毛毛雨' : c <= 67 ? '雨' : c <= 77 ? '雪' : c <= 82 ? '阵雨' : c <= 86 ? '阵雪' : '雷雨';
+const ymd = t => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+function wxLine(t) {
+  const d = WX?.daily, i = d ? d.time.indexOf(ymd(t)) : -1;
+  if (i < 0) return '<span class="mut">天气：出发前约 16 天开始有预报。1 月首尔平均最高约 1.5°C，最低约零下 6°C。</span>';
+  const hi = Math.round(d.temperature_2m_max[i]), lo = Math.round(d.temperature_2m_min[i]), fl = Math.round(d.apparent_temperature_min[i]);
+  const pp = d.precipitation_probability_max[i], sn = d.snowfall_sum[i], tips = [];
+  if (hi <= -3 || fl <= -12) tips.push('特别冷，多安排室内，帽子手套都带上');
+  if (sn > 0.2) tips.push('可能下雪，穿防滑鞋');
+  else if (pp >= 50) tips.push('带伞');
+  return `<b>${WMO(d.weather_code[i])} ${lo}° ~ ${hi}°C</b> · 体感最低 ${fl}° · 降水概率 ${pp ?? 0}%${tips.length ? `<br><span class="hot">${tips.join('；')}</span>` : ''}`;
+}
+async function loadWx() {
+  try {
+    if (S.wx && Date.now() - S.wx.at < 3 * 3600e3) { WX = S.wx.data; } else {
+      const u = 'https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_min,precipitation_probability_max,snowfall_sum&timezone=Asia%2FSeoul&forecast_days=16';
+      WX = await (await fetch(u)).json(); S.wx = { at: Date.now(), data: WX }; save();
+    }
+    const el = $('wx'); if (el) el.innerHTML = wxLine(date(day));
+  } catch {}
+}
+
 /* ---------- 启动 ---------- */
 Promise.all([fetch('data/rides.json').then(r => r.json()), fetch('data/legs.json').then(r => r.json())]).then(([a, b]) => {
-  RIDES = a; LEGS = b;
+  RIDES = a; LEGS = b; loadWx();
   const now = new Date(), t = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const i = Math.round((t - date(0)) / 864e5);
   show(S.ride ? S.ride.day : i >= 0 && i < days().length ? i : 0);

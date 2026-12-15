@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>首尔旅行</title>
+<meta name="description" content="首尔七天行程地图：每天的路线、地铁乘车提醒和出口指引。">
+<meta name="theme-color" content="#14222a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="首尔旅行">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+<div id="map" aria-label="首尔地图"></div>
+
+<header id="top">
+  <div><h1>首尔旅行</h1><span id="when"></span></div>
+  <button id="setBtn" aria-label="设置出发日期">日期</button>
+</header>
+
+<section id="sheet" aria-label="行程">
+  <button id="grip" aria-label="展开或收起行程"><i></i></button>
+  <nav id="tabs" aria-label="选择哪一天"></nav>
+  <div id="list"></div>
+</section>
+
+<section id="ride" hidden aria-live="polite"></section>
+<div id="alert" hidden role="alertdialog" aria-live="assertive"></div>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h2>出发设置</h2>
+    <label>到达首尔的日期<input type="date" id="d0" min="2027-01-01" max="2027-02-28"></label>
+    <label>天数<select id="nd"><option value="7">7 天</option><option value="6">6 天（去掉江南）</option></select></label>
+    <p class="mut">中间几天的顺序会按日期自动调整，尽量避开商场和市场的休息日。</p>
+    <button value="ok" class="main">完成</button>
+  </form>
+</dialog>
+
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<script src="data/trip.js?v=4"></script>
+<script src="app.js?v=4"></script>
+</body>
+</html>
